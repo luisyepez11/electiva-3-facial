@@ -9,7 +9,7 @@ Esta guía explica **cómo se construyó**, **cómo funciona internamente**, qu�
 La aplicación separa completamente la visualización fluida del video en el navegador de la inferencia de Visión por Computador en el servidor:
 
 1. **Video local a 60 FPS sin lag:** El navegador captura la webcam con `getUserMedia` y la muestra directamente en un elemento `<video>` con efecto espejo (`scale-x-[-1]`). Este stream nunca viaja de ida y vuelta como video procesado.
-2. **Muestreo ligero por WebSocket (5–10 FPS):** Un `<canvas>` oculto (offscreen) toma capturas reducidas del video (máximo 480 px de ancho, compresión JPEG `0.72` en Base64) y las envía por WebSocket (`WS /ws/emotion`) con control de *backpressure* (no envía un nuevo frame si el anterior sigue procesándose).
+2. **Muestreo ligero por WebSocket (5–10 FPS):** Un `<canvas>` oculto (offscreen) toma capturas reducidas del video (máximo 480 px de ancho, compresión JPEG `0.72`) y las envía como mensajes binarios por WebSocket (`WS /ws/emotion`) con control de *backpressure* (no envía un nuevo frame si el anterior sigue procesándose).
 3. **Inferencia en el Backend (FastAPI + OpenCV + ONNX Runtime):** El servidor decodifica el JPEG, detecta el rostro principal, recorta la región de interés (ROI), preprocesa el tensor y ejecuta el modelo cargado en memoria al iniciar la aplicación.
 4. **Suavizado temporal y overlay 60 FPS:** El servidor aplica un promedio móvil sobre los últimos 5 frames para evitar parpadeos entre `"feliz"` y `"triste"`, y devuelve únicamente un JSON ligero (`bbox`, `emotion`, `confidence`). El frontend interpola linealmente (`lerp`) las coordenadas y las dibuja en un `<canvas>` superpuesto alineado con el video.
 

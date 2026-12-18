@@ -10,6 +10,7 @@ import {
 
 interface CameraViewerProps {
   videoRef: React.RefObject<HTMLVideoElement | null>;
+  overlayCanvasRef: React.RefObject<HTMLCanvasElement | null>;
   isStreaming: boolean;
   cameraError: string | null;
   connectionStatus: ConnectionStatus;
@@ -21,6 +22,7 @@ interface CameraViewerProps {
 
 export function CameraViewer({
   videoRef,
+  overlayCanvasRef,
   isStreaming,
   cameraError,
   connectionStatus,
@@ -30,7 +32,7 @@ export function CameraViewer({
   onReconnect,
 }: CameraViewerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const canvasRef = overlayCanvasRef;
   const predictionRef = useRef<EmotionResponse>(prediction);
   const smoothedRectRef = useRef<CanvasRect | null>(null);
 
@@ -62,7 +64,7 @@ export function CameraViewer({
     const observer = new ResizeObserver(syncSize);
     observer.observe(container);
     return () => observer.disconnect();
-  }, []);
+  }, [canvasRef]);
 
   // Bucle de renderizado a 60 FPS para dibujar el overlay suavizado sin lag en el video
   useEffect(() => {
@@ -116,7 +118,7 @@ export function CameraViewer({
 
     rafId = window.requestAnimationFrame(renderOverlay);
     return () => window.cancelAnimationFrame(rafId);
-  }, [isStreaming, videoRef]);
+  }, [isStreaming, videoRef, canvasRef]);
 
   const borderStyle = !isStreaming
     ? "border-zinc-800/90"

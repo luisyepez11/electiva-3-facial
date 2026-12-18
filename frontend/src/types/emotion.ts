@@ -40,3 +40,18 @@ export interface SessionDurations {
   felizMs: number;
   tristeMs: number;
 }
+
+export interface BackendInfo {
+  status: string;
+  model_loaded: boolean;
+  framework: string;
+  mode: string;
+  detector: string | null;
+  model_path: string;
+  smoothing_window: number;
+}
+
+export interface CameraDevice {
+  deviceId: string;
+  label: string;
+}

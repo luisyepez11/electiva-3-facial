@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
+  BackendInfo,
   ConnectionStatus,
   EmotionLabel,
   EmotionResponse,
@@ -9,6 +10,18 @@ import type {
 
 const DEFAULT_WS_URL =
   import.meta.env.VITE_WS_URL || "ws://localhost:8000/ws/emotion";
+
+function getHealthUrl(wsUrl: string): string {
+  try {
+    const parsed = new URL(wsUrl);
+    parsed.protocol = parsed.protocol === "wss:" ? "https:" : "http:";
+    parsed.pathname = "/health";
+    parsed.search = "";
+    return parsed.toString();
+  } catch {
+    return "http://localhost:8000/health";
+  }
+}
 
 interface UseEmotionSocketOptions {
   videoRef: React.RefObject<HTMLVideoElement | null>;
@@ -23,6 +36,7 @@ interface UseEmotionSocketResult {
   inferenceFps: number;
   history: HistoryItem[];
   durations: SessionDurations;
+  backendInfo: BackendInfo | null;
   reconnect: () => void;
   resetStats: () => void;
 }
@@ -52,6 +66,7 @@ export function useEmotionSocket({
     felizMs: 0,
     tristeMs: 0,
   });
+  const [backendInfo, setBackendInfo] = useState<BackendInfo | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const offscreenCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -68,13 +83,33 @@ export function useEmotionSocket({
     setDurations({ felizMs: 0, tristeMs: 0 });
     lastEmotionRef.current = null;
     lastFrameTimeRef.current = null;
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ action: "reset" }));
+    }
   }, []);
 
   const reconnect = useCallback(() => {
     setReconnectNonce((n) => n + 1);
   }, []);
 
-  // Gestión del ciclo de vida de la conexión WebSocket
+  const isConnected = connectionStatus === "connected";
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(getHealthUrl(DEFAULT_WS_URL), { signal: controller.signal })
+      .then((res) => (res.ok ? (res.json() as Promise<BackendInfo>) : null))
+      .then((info) => {
+        if (info && info.status) {
+          setBackendInfo(info);
+        }
+      })
+      .catch(() => {
+        // El backend puede no estar levantado aún
+      });
+    return () => controller.abort();
+  }, [isConnected]);
+
   useEffect(() => {
     if (!isStreaming) {
       if (reconnectTimerRef.current !== null) {
@@ -87,6 +122,7 @@ export function useEmotionSocket({
       }
       inFlightRef.current = false;
       responseTimestampsRef.current = [];
+      lastEmotionRef.current = null;
       lastFrameTimeRef.current = null;
       setInferenceFps(0);
       setPrediction(INITIAL_PREDICTION);
@@ -118,10 +154,21 @@ export function useEmotionSocket({
       };
 
       ws.onmessage = (event) => {
+        let parsed: Record<string, unknown>;
+        try {
+          parsed = JSON.parse(event.data) as Record<string, unknown>;
+        } catch {
+          inFlightRef.current = false;
+          return;
+        }
+
+        if (parsed.type === "reset") {
+          return;
+        }
+
         inFlightRef.current = false;
         const now = performance.now();
 
-        // Calcular FPS real de respuestas de inferencia en una ventana móvil de 2 segundos
         const stamps = responseTimestampsRef.current;
         stamps.push(now);
         while (stamps.length > 0 && now - stamps[0] > 2000) {
@@ -129,49 +176,46 @@ export function useEmotionSocket({
         }
         if (stamps.length >= 2) {
           const spanSec = (stamps[stamps.length - 1] - stamps[0]) / 1000;
-          setInferenceFps(spanSec > 0 ? Math.round((stamps.length - 1) / spanSec) : 0);
+          setInferenceFps(
+            spanSec > 0 ? Math.round((stamps.length - 1) / spanSec) : 0
+          );
         } else {
           setInferenceFps(1);
         }
 
-        try {
-          const data = JSON.parse(event.data) as EmotionResponse;
-          setPrediction(data);
+        const data = parsed as unknown as EmotionResponse;
+        setPrediction(data);
 
-          // Acumular tiempo en estado y registrar transiciones de emoción
-          if (data.face_detected && data.emotion) {
-            const prevTime = lastFrameTimeRef.current;
-            if (prevTime !== null) {
-              const delta = Math.min(1000, Math.max(0, now - prevTime));
-              const detectedEmotion = data.emotion;
-              setDurations((prev) => ({
-                felizMs:
-                  prev.felizMs + (detectedEmotion === "feliz" ? delta : 0),
-                tristeMs:
-                  prev.tristeMs + (detectedEmotion === "triste" ? delta : 0),
-              }));
-            }
-            lastFrameTimeRef.current = now;
-
-            if (lastEmotionRef.current !== data.emotion) {
-              lastEmotionRef.current = data.emotion;
-              const entry: HistoryItem = {
-                id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-                emotion: data.emotion,
-                confidence: data.confidence,
-                timestamp: new Date().toLocaleTimeString("es-ES", {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                  second: "2-digit",
-                }),
-              };
-              setHistory((prev) => [entry, ...prev].slice(0, 6));
-            }
-          } else {
-            lastFrameTimeRef.current = null;
+        if (data.face_detected && data.emotion) {
+          const prevTime = lastFrameTimeRef.current;
+          if (prevTime !== null) {
+            const delta = Math.min(1000, Math.max(0, now - prevTime));
+            const detectedEmotion = data.emotion;
+            setDurations((prev) => ({
+              felizMs:
+                prev.felizMs + (detectedEmotion === "feliz" ? delta : 0),
+              tristeMs:
+                prev.tristeMs + (detectedEmotion === "triste" ? delta : 0),
+            }));
           }
-        } catch {
-          // Ignorar mensajes malformados
+          lastFrameTimeRef.current = now;
+
+          if (lastEmotionRef.current !== data.emotion) {
+            lastEmotionRef.current = data.emotion;
+            const entry: HistoryItem = {
+              id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+              emotion: data.emotion,
+              confidence: data.confidence,
+              timestamp: new Date().toLocaleTimeString("es-ES", {
+                hour: "2-digit",
+                minute: "2-digit",
+                second: "2-digit",
+              }),
+            };
+            setHistory((prev) => [entry, ...prev].slice(0, 10));
+          }
+        } else {
+          lastFrameTimeRef.current = null;
         }
       };
 
@@ -179,7 +223,8 @@ export function useEmotionSocket({
         if (cancelled) return;
         setConnectionStatus("error");
         setConnectionError(
-          "No se pudo conectar con el servidor de inferencia en " + DEFAULT_WS_URL
+          "No se pudo conectar con el servidor de inferencia en " +
+            DEFAULT_WS_URL
         );
       };
 
@@ -215,7 +260,7 @@ export function useEmotionSocket({
     };
   }, [isStreaming, reconnectNonce]);
 
-  // Envío periódico de frames JPEG comprimidos (5-10 FPS) con control de backpressure
+  // Envío de frames JPEG en binario con control de backpressure
   useEffect(() => {
     if (!isStreaming) return;
 
@@ -232,7 +277,11 @@ export function useEmotionSocket({
       if (!ws || ws.readyState !== WebSocket.OPEN || !video || !canvas) {
         return;
       }
-      if (video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) {
+      if (
+        video.readyState < 2 ||
+        video.videoWidth === 0 ||
+        video.videoHeight === 0
+      ) {
         return;
       }
 
@@ -241,7 +290,6 @@ export function useEmotionSocket({
         return;
       }
 
-      // Reducir resolución enviada al backend (máx 480px de ancho) para menor latencia
       const maxSendWidth = 480;
       const scale = Math.min(1, maxSendWidth / video.videoWidth);
       const sendW = Math.round(video.videoWidth * scale);
@@ -256,11 +304,20 @@ export function useEmotionSocket({
       if (!ctx) return;
 
       ctx.drawImage(video, 0, 0, sendW, sendH);
-      const dataUrl = canvas.toDataURL("image/jpeg", 0.72);
-
       inFlightRef.current = true;
       inFlightSinceRef.current = now;
-      ws.send(JSON.stringify({ frame: dataUrl }));
+
+      canvas.toBlob(
+        (blob) => {
+          if (!blob || wsRef.current !== ws || ws.readyState !== WebSocket.OPEN) {
+            inFlightRef.current = false;
+            return;
+          }
+          ws.send(blob);
+        },
+        "image/jpeg",
+        0.72
+      );
     }, intervalMs);
 
     return () => {
@@ -275,6 +332,7 @@ export function useEmotionSocket({
     inferenceFps,
     history,
     durations,
+    backendInfo,
     reconnect,
     resetStats,
   };

@@ -56,7 +56,7 @@ electiva/
 
 ### 1. Backend (FastAPI + OpenCV + ONNX Runtime)
 
-> Nota sobre el límite de 3 GB: Si ya tienes las librerías instaladas globalmente en Python 3.12 (`fastapi`, `uvicorn`, `opencv-python`, `onnxruntime`, `websockets`, `numpy`), puedes ejecutar directamente sin duplicar un entorno virtual pesado.
+> Nota sobre el límite de 3 GB: Si ya tienes las librerías instaladas globalmente en Python 3.12+ (`fastapi`, `uvicorn`, `opencv-python`, `onnxruntime`, `websockets`, `numpy`), puedes ejecutar directamente sin duplicar un entorno virtual pesado.
 
 ```powershell
 cd backend
@@ -92,6 +92,17 @@ Abre en tu navegador: `http://localhost:5173`
 ## Pruebas Automatizadas (Backend)
 
 ```powershell
+pip install pytest httpx
 python -m pytest backend/tests/test_pipeline.py -v
 ```
-"# electiva-3-facial" 
+
+---
+
+## Funcionalidades de la Interfaz
+
+- Selector de cámara cuando hay más de un dispositivo conectado.
+- Botón de captura que descarga un PNG del frame actual con el recuadro y la etiqueta.
+- Indicador del backend activo (framework, detector y modelo) leído desde `/health`.
+- Reinicio de métricas que también limpia la ventana de suavizado en el servidor.
+- Los frames se envían como JPEG binario por WebSocket (sin Base64), reduciendo ~33% el tamaño de cada mensaje.
+

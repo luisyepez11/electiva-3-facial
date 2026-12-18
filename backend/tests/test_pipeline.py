@@ -8,6 +8,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+import pytest
 from fastapi.testclient import TestClient
 
 BACKEND_ROOT = Path(__file__).resolve().parent.parent
@@ -111,6 +112,11 @@ def test_face_detector_yunet_and_haar() -> None:
     blank = np.zeros((240, 320, 3), dtype=np.uint8)
     assert yunet_detector.detect_primary_face(blank) is None
 
+    if not hasattr(cv2, "CascadeClassifier"):
+        with pytest.raises(RuntimeError):
+            FaceDetector(backend="haar")
+        return
+
     haar_detector = FaceDetector(backend="haar")
     assert haar_detector.active_backend == "haar"
     assert haar_detector.detect_primary_face(blank) is None
@@ -139,3 +145,25 @@ def test_fastapi_health_and_websocket_roundtrip() -> None:
             assert payload["bbox"] is None
             assert payload["emotion"] is None
             assert payload["confidence"] == 0
+
+
+def test_websocket_binary_frame_and_reset() -> None:
+    app = create_app(get_settings())
+    with TestClient(app) as client:
+        img = np.zeros((240, 320, 3), dtype=np.uint8)
+        ok, buf = cv2.imencode(".jpg", img)
+        assert ok
+
+        with client.websocket_connect("/ws/emotion") as ws:
+            ws.send_bytes(buf.tobytes())
+            payload = ws.receive_json()
+            assert payload["face_detected"] is False
+            assert "error" not in payload
+
+            ws.send_json({"action": "reset"})
+            assert ws.receive_json() == {"type": "reset", "ok": True}
+
+            ws.send_text("esto-no-es-una-imagen")
+            payload = ws.receive_json()
+            assert payload["face_detected"] is False
+            assert "error" in payload

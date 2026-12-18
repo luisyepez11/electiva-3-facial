@@ -170,3 +170,54 @@ export function drawFaceOverlay(
 
   ctx.restore();
 }
+
+export function captureSnapshot(
+  video: HTMLVideoElement,
+  overlayCanvas: HTMLCanvasElement | null,
+  mirrored: boolean
+): void {
+  if (video.videoWidth === 0 || video.videoHeight === 0) return;
+
+  const outCanvas = document.createElement("canvas");
+  outCanvas.width = video.videoWidth;
+  outCanvas.height = video.videoHeight;
+  const ctx = outCanvas.getContext("2d");
+  if (!ctx) return;
+
+  ctx.save();
+  if (mirrored) {
+    ctx.translate(outCanvas.width, 0);
+    ctx.scale(-1, 1);
+  }
+  ctx.drawImage(video, 0, 0, outCanvas.width, outCanvas.height);
+  ctx.restore();
+
+  if (overlayCanvas && overlayCanvas.width > 0 && overlayCanvas.height > 0) {
+    const scale = Math.max(
+      overlayCanvas.width / outCanvas.width,
+      overlayCanvas.height / outCanvas.height
+    );
+    const renderedW = outCanvas.width * scale;
+    const renderedH = outCanvas.height * scale;
+    const offsetX = (overlayCanvas.width - renderedW) / 2;
+    const offsetY = (overlayCanvas.height - renderedH) / 2;
+
+    ctx.drawImage(
+      overlayCanvas,
+      0,
+      0,
+      overlayCanvas.width,
+      overlayCanvas.height,
+      -offsetX / scale,
+      -offsetY / scale,
+      overlayCanvas.width / scale,
+      overlayCanvas.height / scale
+    );
+  }
+
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+  const link = document.createElement("a");
+  link.download = `emotionvision-${stamp}.png`;
+  link.href = outCanvas.toDataURL("image/png");
+  link.click();
+}

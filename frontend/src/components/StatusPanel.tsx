@@ -13,6 +13,7 @@ interface StatusPanelProps {
   inferenceFps: number;
   history: HistoryItem[];
   durations: SessionDurations;
+  smoothingWindow: number | null;
 }
 
 function formatDuration(ms: number): string {
@@ -72,6 +73,7 @@ export function StatusPanel({
   inferenceFps,
   history,
   durations,
+  smoothingWindow,
 }: StatusPanelProps) {
   const hasFace = isStreaming && prediction.face_detected && prediction.emotion;
   const isHappy = hasFace && prediction.emotion === "feliz";
@@ -96,7 +98,7 @@ export function StatusPanel({
           <span className="text-xs font-semibold tracking-wider text-zinc-400 uppercase">
             Emoción detectada
           </span>
-          {hasFace && (
+          {hasFace && smoothingWindow !== null && (
             <span
               className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                 isHappy
@@ -104,7 +106,7 @@ export function StatusPanel({
                   : "bg-blue-500/15 text-blue-300"
               }`}
             >
-              Suavizado 5f
+              Suavizado {smoothingWindow}f
             </span>
           )}
         </div>

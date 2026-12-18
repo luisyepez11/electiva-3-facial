@@ -50,8 +50,13 @@ class EmotionClassifier:
         if self.framework == "onnx":
             import onnxruntime as ort
 
+            sess_options = ort.SessionOptions()
+            sess_options.graph_optimization_level = (
+                ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+            )
             session = ort.InferenceSession(
                 str(model_path),
+                sess_options=sess_options,
                 providers=["CPUExecutionProvider"],
             )
             self._input_name = session.get_inputs()[0].name
@@ -117,8 +122,10 @@ class EmotionClassifier:
         raw_output = self._run_raw_inference(tensor)
 
         if self.settings.emotion_model_mode == "ferplus8" or len(raw_output) == 8:
-            # Proyectar los logits de FER+ sobre las dos clases objetivo:
-            # Triste (sadness=3) vs Feliz (happiness=1).
+            if len(raw_output) < 4:
+                raise ValueError(
+                    f"Salida FER+ inválida: se esperaban al menos 4 logits, llegaron {len(raw_output)}."
+                )
             binary_logits = np.array(
                 [raw_output[_FERPLUS_SADNESS_IDX], raw_output[_FERPLUS_HAPPINESS_IDX]],
                 dtype=np.float32,

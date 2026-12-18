@@ -21,8 +21,11 @@ from .preprocessing import crop_face_roi
 from .smoother import TemporalSmoother
 
 
+MAX_FRAME_BYTES = 5 * 1024 * 1024
+
+
 def _decode_frame_bytes(raw_bytes: bytes) -> np.ndarray | None:
-    if not raw_bytes:
+    if not raw_bytes or len(raw_bytes) > MAX_FRAME_BYTES:
         return None
     np_buffer = np.frombuffer(raw_bytes, dtype=np.uint8)
     return cv2.imdecode(np_buffer, cv2.IMREAD_COLOR)
@@ -108,14 +111,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @fastapi_app.get("/health")
     async def health_check() -> dict[str, Any]:
-        detector: FaceDetector = fastapi_app.state.detector
-        classifier: EmotionClassifier = fastapi_app.state.classifier
+        detector: FaceDetector | None = getattr(fastapi_app.state, "detector", None)
+        classifier: EmotionClassifier | None = getattr(fastapi_app.state, "classifier", None)
         return {
-            "status": "ok",
+            "status": "ok" if detector is not None and classifier is not None else "initializing",
             "model_loaded": classifier is not None,
             "framework": app_settings.emotion_model_framework,
             "mode": app_settings.emotion_model_mode,
-            "detector": detector.active_backend,
+            "detector": detector.active_backend if detector is not None else None,
             "model_path": app_settings.emotion_model_path.name,
             "smoothing_window": app_settings.smoothing_window,
         }
@@ -128,12 +131,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         smoother = TemporalSmoother(window_size=app_settings.smoothing_window)
 
         def _handle_text_message(raw_text: str) -> dict[str, Any] | None:
+            if len(raw_text) > MAX_FRAME_BYTES * 2:
+                return None
+
             frame_bgr: np.ndarray | None = None
             if raw_text.lstrip().startswith("{"):
                 try:
                     data = json.loads(raw_text)
                 except json.JSONDecodeError:
                     return None
+                if isinstance(data, dict) and data.get("action") == "reset":
+                    smoother.reset()
+                    return {"type": "reset", "ok": True}
                 frame_field = data.get("frame") if isinstance(data, dict) else None
                 if isinstance(frame_field, str):
                     frame_bgr = _decode_base64_frame(frame_field)
@@ -175,7 +184,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     continue
 
                 await websocket.send_json(result)
-        except WebSocketDisconnect:
+        except (WebSocketDisconnect, RuntimeError):
             return
 
     return fastapi_app

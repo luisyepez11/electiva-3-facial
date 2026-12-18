@@ -1,15 +1,25 @@
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { CameraViewer } from "./components/CameraViewer";
 import { ControlBar } from "./components/ControlBar";
 import { StatusPanel } from "./components/StatusPanel";
 import { useEmotionSocket } from "./hooks/useEmotionSocket";
 import { useWebcam } from "./hooks/useWebcam";
+import { captureSnapshot } from "./utils/overlay";
 
 export function App() {
   const [targetFps, setTargetFps] = useState(8);
-  const { videoRef, isStreaming, error: cameraError, startCamera, stopCamera } =
-    useWebcam();
+  const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const {
+    videoRef,
+    isStreaming,
+    error: cameraError,
+    devices,
+    selectedDeviceId,
+    startCamera,
+    stopCamera,
+    selectDevice,
+  } = useWebcam();
 
   const {
     connectionStatus,
@@ -18,6 +28,7 @@ export function App() {
     inferenceFps,
     history,
     durations,
+    backendInfo,
     reconnect,
     resetStats,
   } = useEmotionSocket({
@@ -25,6 +36,21 @@ export function App() {
     isStreaming,
     targetFps,
   });
+
+  const handleStartCamera = useCallback(() => {
+    void startCamera();
+  }, [startCamera]);
+
+  const handleSnapshot = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    captureSnapshot(video, overlayCanvasRef.current, true);
+  }, [videoRef]);
+
+  const detectorLabel =
+    backendInfo?.detector === "haar" ? "Haar Cascade" : "YuNet";
+  const modelLabel =
+    backendInfo?.mode === "binary" ? "Modelo propio" : "FER+";
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100">
@@ -45,8 +71,14 @@ export function App() {
           </div>
 
           <div className="hidden items-center gap-2 rounded-full border border-zinc-800 bg-zinc-900 px-3 py-1 text-xs text-zinc-300 sm:flex">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-            ONNX Runtime · YuNet + FER+
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                backendInfo ? "bg-emerald-400" : "bg-zinc-500"
+              }`}
+            />
+            {backendInfo
+              ? `${backendInfo.framework.toUpperCase()} · ${detectorLabel} + ${modelLabel}`
+              : "Backend sin conexión"}
           </div>
         </div>
       </header>
@@ -56,12 +88,13 @@ export function App() {
           <section className="flex flex-col gap-4 lg:col-span-8">
             <CameraViewer
               videoRef={videoRef}
+              overlayCanvasRef={overlayCanvasRef}
               isStreaming={isStreaming}
               cameraError={cameraError}
               connectionStatus={connectionStatus}
               connectionError={connectionError}
               prediction={prediction}
-              onStartCamera={startCamera}
+              onStartCamera={handleStartCamera}
               onReconnect={reconnect}
             />
 
@@ -69,11 +102,15 @@ export function App() {
               isStreaming={isStreaming}
               targetFps={targetFps}
               connectionStatus={connectionStatus}
-              onStartCamera={startCamera}
+              devices={devices}
+              selectedDeviceId={selectedDeviceId}
+              onStartCamera={handleStartCamera}
               onStopCamera={stopCamera}
               onChangeTargetFps={setTargetFps}
               onResetStats={resetStats}
               onReconnect={reconnect}
+              onSelectDevice={(id) => void selectDevice(id)}
+              onSnapshot={handleSnapshot}
             />
           </section>
 
@@ -85,6 +122,7 @@ export function App() {
               inferenceFps={inferenceFps}
               history={history}
               durations={durations}
+              smoothingWindow={backendInfo?.smoothing_window ?? null}
             />
           </div>
         </div>

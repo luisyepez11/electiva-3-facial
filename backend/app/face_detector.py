@@ -54,6 +54,13 @@ class FaceDetector:
             except cv2.error:
                 self._yunet = None
 
+        if not hasattr(cv2, "CascadeClassifier"):
+            raise RuntimeError(
+                "Haar Cascade no está disponible en OpenCV "
+                f"{cv2.__version__}. Usa FACE_DETECTOR=yunet con el modelo descargado "
+                "o instala opencv-python<5."
+            )
+
         haar_path = Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"
         cascade = cv2.CascadeClassifier(str(haar_path))
         if cascade.empty():
