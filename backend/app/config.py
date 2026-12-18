@@ -75,6 +75,10 @@ class Settings:
         )
     )
 
+    sadness_bias: float = field(
+        default_factory=lambda: max(0.0, float(os.getenv("SADNESS_BIAS", "2.5")))
+    )
+
     # Suavizado temporal
     smoothing_window: int = field(
         default_factory=lambda: max(1, int(os.getenv("SMOOTHING_WINDOW", "5")))

@@ -1,4 +1,4 @@
-export type EmotionLabel = "feliz" | "triste" | null;
+export type EmotionLabel = "feliz" | "triste" | "neutral" | null;
 
 export interface NormalizedBBox {
   x: number;
@@ -10,6 +10,7 @@ export interface NormalizedBBox {
 export interface EmotionScores {
   feliz: number;
   triste: number;
+  neutral?: number;
 }
 
 export interface EmotionResponse {
@@ -39,6 +40,7 @@ export interface HistoryItem {
 export interface SessionDurations {
   felizMs: number;
   tristeMs: number;
+  neutralMs: number;
 }
 
 export interface BackendInfo {

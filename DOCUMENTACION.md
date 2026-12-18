@@ -11,7 +11,7 @@ La aplicación separa completamente la visualización fluida del video en el nav
 1. **Video local a 60 FPS sin lag:** El navegador captura la webcam con `getUserMedia` y la muestra directamente en un elemento `<video>` con efecto espejo (`scale-x-[-1]`). Este stream nunca viaja de ida y vuelta como video procesado.
 2. **Muestreo ligero por WebSocket (5–10 FPS):** Un `<canvas>` oculto (offscreen) toma capturas reducidas del video (máximo 480 px de ancho, compresión JPEG `0.72`) y las envía como mensajes binarios por WebSocket (`WS /ws/emotion`) con control de *backpressure* (no envía un nuevo frame si el anterior sigue procesándose).
 3. **Inferencia en el Backend (FastAPI + OpenCV + ONNX Runtime):** El servidor decodifica el JPEG, detecta el rostro principal, recorta la región de interés (ROI), preprocesa el tensor y ejecuta el modelo cargado en memoria al iniciar la aplicación.
-4. **Suavizado temporal y overlay 60 FPS:** El servidor aplica un promedio móvil sobre los últimos 5 frames para evitar parpadeos entre `"feliz"` y `"triste"`, y devuelve únicamente un JSON ligero (`bbox`, `emotion`, `confidence`). El frontend interpola linealmente (`lerp`) las coordenadas y las dibuja en un `<canvas>` superpuesto alineado con el video.
+4. **Suavizado temporal y overlay 60 FPS:** El servidor aplica un promedio móvil sobre los últimos 5 frames para evitar parpadeos entre `"feliz"`, `"neutral"` y `"triste"`, y devuelve únicamente un JSON ligero (`bbox`, `emotion`, `confidence`). El frontend interpola linealmente (`lerp`) las coordenadas y las dibuja en un `<canvas>` superpuesto alineado con el video.
 
 ```mermaid
 flowchart LR
@@ -46,7 +46,7 @@ Un problema clásico en aplicaciones web de visión por computador ocurre cuando
   4. Entre respuestas del WebSocket (8 FPS), el loop `requestAnimationFrame` (60 FPS) interpola suavemente el recuadro (`lerpBBox`) para un seguimiento fluido.
 
 ### C. Prevención de Parpadeos y Cola de Frames
-* **Suavizado temporal ([`backend/app/smoother.py`](backend/app/smoother.py)):** Se mantiene una cola `deque(maxlen=5)` independiente por cada conexión WebSocket. Se promedian las probabilidades `(p_triste, p_feliz)` de los últimos 5 frames antes de decidir la emoción final. Si no se detecta rostro durante 3 frames seguidos, el historial se reinicia.
+* **Suavizado temporal ([`backend/app/smoother.py`](backend/app/smoother.py)):** Se mantiene una cola `deque(maxlen=5)` independiente por cada conexión WebSocket. Se promedian las probabilidades `(p_triste, p_feliz, p_neutral)` de los últimos 5 frames antes de decidir la emoción final. Si no se detecta rostro durante 3 frames seguidos, el historial se reinicia.
 * **Control de *backpressure* ([`frontend/src/hooks/useEmotionSocket.ts`](frontend/src/hooks/useEmotionSocket.ts)):** La bandera `inFlightRef` impide acumular frames en cola si el CPU del servidor tarda más de lo esperado (con un timeout de seguridad de 2000 ms).
 * **No bloqueo del Event Loop ([`backend/app/main.py`](backend/app/main.py)):** La decodificación de imagen, detección facial e inferencia ONNX se ejecutan mediante `asyncio.to_thread(...)`, manteniendo el servidor FastAPI reactivo para múltiples clientes y pings WebSocket.
 
@@ -66,7 +66,7 @@ Un problema clásico en aplicaciones web de visión por computador ocurre cuando
 * **Tensor de entrada (`Input3`):** `[1, 1, 64, 64]` en formato `float32`, escala de grises de 1 canal, con rango de intensidad `[0.0, 255.0]`.
 * **Tensor de salida (`Plus692_Output_0`):** `[1, 8]` logits para 8 emociones:
   `0: neutral`, `1: happiness`, `2: surprise`, `3: sadness`, `4: anger`, `5: disgust`, `6: fear`, `7: contempt`.
-* **Proyección binaria (Feliz vs Triste):** En [`EmotionClassifier.predict_probabilities()`](backend/app/model_loader.py), cuando el modo es `ferplus8`, se extraen los logits de `sadness` (índice `3`) y `happiness` (índice `1`) y se aplica `softmax` únicamente sobre ese par, obteniendo probabilidades calibradas entre `"triste"` y `"feliz"` que suman `100%`.
+* **Selección de expresiones:** En modo `ferplus8` se usan los logits de felicidad (1), tristeza (3) y neutralidad (0). Solo cuando tristeza ya supera a felicidad se suma `SADNESS_BIAS` (2.5 por defecto) al logit de tristeza antes de aplicar softmax. Así puede superar una ventaja moderada de neutral. Con 0 se desactiva la compensación. Los porcentajes son puntuaciones ajustadas entre estas tres expresiones, no probabilidades calibradas.
 
 ---
 

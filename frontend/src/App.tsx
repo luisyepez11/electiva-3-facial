@@ -65,7 +65,7 @@ export function App() {
                 EmotionVision
               </h1>
               <p className="text-xs text-zinc-400">
-                Detección facial con OpenCV + clasificación Feliz / Triste en tiempo real
+                Detección facial con OpenCV + clasificación {backendInfo?.mode === "binary" ? "Feliz / Triste" : "Feliz / Neutral / Triste"} en tiempo real
               </p>
             </div>
           </div>
@@ -116,6 +116,7 @@ export function App() {
 
           <div className="lg:col-span-4">
             <StatusPanel
+              showNeutral={backendInfo?.mode !== "binary"}
               isStreaming={isStreaming}
               connectionStatus={connectionStatus}
               prediction={prediction}

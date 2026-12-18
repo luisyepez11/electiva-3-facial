@@ -1,4 +1,4 @@
-import { Activity, Clock, Frown, ScanFace, Smile, Wifi, WifiOff } from "lucide-react";
+import { Activity, Clock, Frown, Meh, ScanFace, Smile, Wifi, WifiOff } from "lucide-react";
 import type {
   ConnectionStatus,
   EmotionResponse,
@@ -7,6 +7,7 @@ import type {
 } from "../types/emotion";
 
 interface StatusPanelProps {
+  showNeutral: boolean;
   isStreaming: boolean;
   connectionStatus: ConnectionStatus;
   prediction: EmotionResponse;
@@ -67,6 +68,7 @@ function ConnectionBadge({ status }: { status: ConnectionStatus }) {
 }
 
 export function StatusPanel({
+  showNeutral,
   isStreaming,
   connectionStatus,
   prediction,
@@ -78,11 +80,12 @@ export function StatusPanel({
   const hasFace = isStreaming && prediction.face_detected && prediction.emotion;
   const isHappy = hasFace && prediction.emotion === "feliz";
   const isSad = hasFace && prediction.emotion === "triste";
+  const isNeutral = hasFace && prediction.emotion === "neutral";
   const confidence = hasFace ? Math.min(100, Math.max(0, prediction.confidence)) : 0;
 
-  const totalDurationMs = durations.felizMs + durations.tristeMs;
+  const totalDurationMs = durations.felizMs + durations.tristeMs + durations.neutralMs;
   const felizShare =
-    totalDurationMs > 0 ? Math.round((durations.felizMs / totalDurationMs) * 100) : 50;
+    totalDurationMs > 0 ? (durations.felizMs / totalDurationMs) * 100 : 0;
 
   const heroCardBorder = isHappy
     ? "border-emerald-500/40 bg-gradient-to-br from-emerald-950/50 via-zinc-900 to-zinc-900"
@@ -103,7 +106,7 @@ export function StatusPanel({
               className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                 isHappy
                   ? "bg-emerald-500/15 text-emerald-300"
-                  : "bg-blue-500/15 text-blue-300"
+                  : isNeutral ? "bg-zinc-700 text-zinc-200" : "bg-blue-500/15 text-blue-300"
               }`}
             >
               Suavizado {smoothingWindow}f
@@ -125,6 +128,8 @@ export function StatusPanel({
               <Smile className="h-9 w-9" />
             ) : isSad ? (
               <Frown className="h-9 w-9" />
+            ) : isNeutral ? (
+              <Meh className="h-9 w-9" />
             ) : (
               <ScanFace className="h-9 w-9" />
             )}
@@ -140,14 +145,14 @@ export function StatusPanel({
                     : "text-zinc-300"
               }`}
             >
-              {isHappy ? "Feliz" : isSad ? "Triste" : isStreaming ? "Sin rostro" : "Inactivo"}
+              {isHappy ? "Feliz" : isSad ? "Triste" : isNeutral ? "Neutral" : isStreaming ? "Sin rostro" : "Inactivo"}
             </div>
             <p className="mt-0.5 text-xs text-zinc-400">
               {isHappy
                 ? "Expresión positiva detectada"
                 : isSad
                   ? "Expresión triste detectada"
-                  : isStreaming
+                  : isNeutral ? "Expresión neutral detectada" : isStreaming
                     ? "Ubica tu rostro frente a la cámara"
                     : "Inicia la cámara para clasificar"}
             </p>
@@ -189,6 +194,12 @@ export function StatusPanel({
                   {prediction.scores.triste.toFixed(1)}%
                 </span>
               </div>
+              {prediction.scores.neutral !== undefined && (
+                <div className="col-span-2 flex justify-between rounded-lg border border-zinc-800 bg-zinc-950/60 px-2.5 py-1.5">
+                  <span>Neutral</span>
+                  <span className="font-mono">{prediction.scores.neutral.toFixed(1)}%</span>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -214,14 +225,21 @@ export function StatusPanel({
               {formatDuration(durations.tristeMs)}
             </div>
           </div>
+          {showNeutral && (
+            <div className="col-span-2 flex items-center justify-between rounded-xl border border-zinc-700 bg-zinc-800/50 p-3">
+              <span className="text-xs text-zinc-300">Neutral</span>
+              <span className="font-mono text-xl font-semibold">{formatDuration(durations.neutralMs)}</span>
+            </div>
+          )}
         </div>
 
         {totalDurationMs > 0 && (
-          <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-blue-500/40">
+          <div className="mt-3 flex h-1.5 w-full overflow-hidden rounded-full bg-blue-500/40">
             <div
               className="h-full bg-emerald-500 transition-all duration-300"
               style={{ width: `${felizShare}%` }}
             />
+            <div className="h-full bg-zinc-400" style={{ width: `${100 * durations.neutralMs / totalDurationMs}%` }} />
           </div>
         )}
 
@@ -245,10 +263,10 @@ export function StatusPanel({
                       className={`h-2 w-2 rounded-full ${
                         item.emotion === "feliz"
                           ? "bg-emerald-400"
-                          : "bg-blue-400"
+                          : item.emotion === "neutral" ? "bg-zinc-400" : "bg-blue-400"
                       }`}
                     />
-                    {item.emotion === "feliz" ? "Feliz" : "Triste"}
+                    {item.emotion === "feliz" ? "Feliz" : item.emotion === "neutral" ? "Neutral" : "Triste"}
                   </span>
                   <span className="font-mono text-zinc-400">
                     {Math.round(item.confidence)}% · {item.timestamp}

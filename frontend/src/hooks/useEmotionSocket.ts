@@ -65,6 +65,7 @@ export function useEmotionSocket({
   const [durations, setDurations] = useState<SessionDurations>({
     felizMs: 0,
     tristeMs: 0,
+    neutralMs: 0,
   });
   const [backendInfo, setBackendInfo] = useState<BackendInfo | null>(null);
 
@@ -80,7 +81,7 @@ export function useEmotionSocket({
 
   const resetStats = useCallback(() => {
     setHistory([]);
-    setDurations({ felizMs: 0, tristeMs: 0 });
+    setDurations({ felizMs: 0, tristeMs: 0, neutralMs: 0 });
     lastEmotionRef.current = null;
     lastFrameTimeRef.current = null;
     const ws = wsRef.current;
@@ -196,6 +197,7 @@ export function useEmotionSocket({
                 prev.felizMs + (detectedEmotion === "feliz" ? delta : 0),
               tristeMs:
                 prev.tristeMs + (detectedEmotion === "triste" ? delta : 0),
+              neutralMs: prev.neutralMs + (detectedEmotion === "neutral" ? delta : 0),
             }));
           }
           lastFrameTimeRef.current = now;

@@ -144,7 +144,7 @@ export function drawFaceOverlay(
 
   // Etiqueta flotante legible (sin efecto espejo)
   if (emotion) {
-    const labelName = isHappy ? "Feliz" : "Triste";
+    const labelName = isHappy ? "Feliz" : isSad ? "Triste" : "Neutral";
     const text = `${labelName} · ${Math.round(confidence)}%`;
     ctx.font = '600 13px Inter, ui-sans-serif, system-ui, sans-serif';
     const textMetrics = ctx.measureText(text);
@@ -156,7 +156,7 @@ export function drawFaceOverlay(
     drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 999);
     ctx.fillStyle = isHappy
       ? "rgba(6, 78, 59, 0.92)"
-      : "rgba(30, 58, 138, 0.92)";
+      : isSad ? "rgba(30, 58, 138, 0.92)" : "rgba(63, 63, 70, 0.92)";
     ctx.fill();
 
     ctx.lineWidth = 1.5;

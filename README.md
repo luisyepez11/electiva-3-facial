@@ -1,6 +1,9 @@
 # EmotionVision — Detección Facial y Clasificación de Emociones en Tiempo Real
 
-Aplicación web moderna en tiempo real que captura la cámara del usuario de forma fluida, detecta su rostro con **OpenCV (YuNet + respaldo Haar Cascade)** y clasifica su expresión (**Feliz** vs **Triste**) mediante un puente ligero en **FastAPI + WebSockets + ONNX Runtime**.
+Guaicaipuro Pinzones - 32.101.426
+Luis Yepez - 31.562.660
+
+Aplicación web moderna en tiempo real que captura la cámara del usuario de forma fluida, detecta su rostro con **OpenCV (YuNet + respaldo Haar Cascade)** y clasifica su expresión (**Feliz**, **Neutral** o **Triste**) mediante un puente ligero en **FastAPI + WebSockets + ONNX Runtime**.
 
 Para detalles técnicos profundos sobre la arquitectura, diseño, modelos y uso de almacenamiento, consulta [DOCUMENTACION.md](./DOCUMENTACION.md).
 
@@ -106,3 +109,7 @@ python -m pytest backend/tests/test_pipeline.py -v
 - Reinicio de métricas que también limpia la ventana de suavizado en el servidor.
 - Los frames se envían como JPEG binario por WebSocket (sin Base64), reduciendo ~33% el tamaño de cada mensaje.
 
+
+### Sensibilidad de tristeza
+
+FER+ utiliza tres expresiones. Si la cámara marca neutral al hacer un gesto triste, sube `SADNESS_BIAS` en `backend/.env` de 2.5 a 2.75. Si marca triste con el rostro relajado, prueba 2.25. Reinicia el backend después de cada cambio y mantén cada gesto al menos dos segundos para que se renueve la ventana de suavizado. El modo `binary` conserva las dos clases del modelo propio.

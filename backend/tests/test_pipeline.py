@@ -99,10 +99,10 @@ def test_onnx_emotion_classifier_loads_and_predicts() -> None:
     roi = np.random.randint(0, 255, size=(90, 90, 3), dtype=np.uint8)
 
     probs = classifier.predict_probabilities(roi)
-    assert set(probs.keys()) == {"triste", "feliz"}
+    assert set(probs.keys()) == {"triste", "feliz", "neutral"}
     assert 0.0 <= probs["triste"] <= 1.0
     assert 0.0 <= probs["feliz"] <= 1.0
-    assert np.isclose(probs["triste"] + probs["feliz"], 1.0, atol=1e-5)
+    assert np.isclose(sum(probs.values()), 1.0, atol=1e-5)
 
 
 def test_face_detector_yunet_and_haar() -> None:
@@ -167,3 +167,30 @@ def test_websocket_binary_frame_and_reset() -> None:
             payload = ws.receive_json()
             assert payload["face_detected"] is False
             assert "error" in payload
+
+
+def test_ferplus_neutral_triste_neutral(monkeypatch):
+    monkeypatch.setattr(EmotionClassifier, "_load_model", lambda self: None)
+    classifier = EmotionClassifier(Settings(sadness_bias=1.0))
+    smoother = TemporalSmoother(window_size=5)
+    roi = np.zeros((64, 64, 3), dtype=np.uint8)
+
+    def frame(neutral, feliz, triste):
+        logits = np.array([neutral, feliz, 9, triste, 0, 0, 0, 0])
+        monkeypatch.setattr(classifier, "_run_raw_inference", lambda tensor: logits)
+        return smoother.update(classifier.predict_probabilities(roi))[0]
+
+    for _ in range(5):
+        assert frame(5, 0, 1) == "neutral"
+    assert frame(3, 0, 2.5) == "neutral"
+    for _ in range(4):
+        state = frame(3, 0, 2.5)
+    assert state == "triste"
+    for _ in range(5):
+        state = frame(5, 0, 1)
+    assert state == "neutral"
+    smoother.reset()
+    assert frame(2, 3, 2.9) == "feliz"
+    classifier.settings.sadness_bias = 0
+    smoother.reset()
+    assert frame(3, 0, 2.5) == "neutral"

@@ -12,6 +12,7 @@ from .preprocessing import preprocess_face
 # Índices de salida del modelo emotion-ferplus-8.onnx:
 # 0: neutral, 1: happiness, 2: surprise, 3: sadness,
 # 4: anger, 5: disgust, 6: fear, 7: contempt
+_FERPLUS_NEUTRAL_IDX = 0
 _FERPLUS_HAPPINESS_IDX = 1
 _FERPLUS_SADNESS_IDX = 3
 
@@ -31,7 +32,7 @@ def _sigmoid(value: float) -> float:
 
 
 class EmotionClassifier:
-    """Envoltorio agnóstico de framework para inferencia de emociones ('feliz' vs 'triste')."""
+    """Envoltorio agnóstico de framework para inferencia de emociones."""
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
@@ -117,7 +118,7 @@ class EmotionClassifier:
         raise ValueError(f"Framework no soportado: {self.framework}")
 
     def predict_probabilities(self, face_bgr: np.ndarray) -> dict[str, float]:
-        """Ejecuta preprocesamiento + inferencia y devuelve {'triste': p, 'feliz': p}."""
+        """Ejecuta preprocesamiento + inferencia y devuelve probabilidades por expresión."""
         tensor = preprocess_face(face_bgr, self.settings)
         raw_output = self._run_raw_inference(tensor)
 
@@ -126,12 +127,12 @@ class EmotionClassifier:
                 raise ValueError(
                     f"Salida FER+ inválida: se esperaban al menos 4 logits, llegaron {len(raw_output)}."
                 )
-            binary_logits = np.array(
-                [raw_output[_FERPLUS_SADNESS_IDX], raw_output[_FERPLUS_HAPPINESS_IDX]],
-                dtype=np.float32,
-            )
-            probs = _softmax(binary_logits)
-            return {"triste": float(probs[0]), "feliz": float(probs[1])}
+            indices = [_FERPLUS_HAPPINESS_IDX, _FERPLUS_SADNESS_IDX, _FERPLUS_NEUTRAL_IDX]
+            logits = raw_output[indices].astype(np.float32)
+            if logits[1] > logits[0]:
+                logits[1] += self.settings.sadness_bias
+            probs = _softmax(logits)
+            return dict(zip(("feliz", "triste", "neutral"), map(float, probs)))
 
         if len(raw_output) == 1:
             # Salida sigmoidal única: clase 1 = feliz, clase 0 = triste
