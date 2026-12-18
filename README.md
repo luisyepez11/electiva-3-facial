@@ -1,5 +1,8 @@
 # EmotionVision — Detección Facial y Clasificación de Emociones en Tiempo Real
 
+Guaicaipuro Pinzones - 32.101.426
+Luis Yepez - 31.562.660
+
 Aplicación web moderna en tiempo real que captura la cámara del usuario de forma fluida, detecta su rostro con **OpenCV (YuNet + respaldo Haar Cascade)** y clasifica su expresión (**Feliz** vs **Triste**) mediante un puente ligero en **FastAPI + WebSockets + ONNX Runtime**.
 
 Para detalles técnicos profundos sobre la arquitectura, diseño, modelos y uso de almacenamiento, consulta [DOCUMENTACION.md](./DOCUMENTACION.md).
