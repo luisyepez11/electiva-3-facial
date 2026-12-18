@@ -1,0 +1,22 @@
+# Dependencias ligeras para el puente de inferencia (Backend)
+# Uso total aproximado en entorno limpio: ~150-200 MB (muy por debajo del límite de 3 GB).
+
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+websockets>=13.0
+opencv-python>=4.10.0
+numpy>=1.26.0
+onnxruntime>=1.19.0
+python-dotenv>=1.0.1
+pydantic>=2.9.0
+
+# --- Opcional: descomenta solo el framework de tu modelo propio si decides cambiarlo ---
+# PyTorch (.pt / .pth):
+# torch>=2.4.0
+#
+# scikit-learn (.pkl / .joblib):
+# scikit-learn>=1.5.0
+# joblib>=1.4.0
+#
+# TensorFlow / Keras (.h5 / .keras) [NOTA: pesa >500 MB instalado]:
+# tensorflow-cpu>=2.17.0

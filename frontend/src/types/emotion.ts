@@ -1,0 +1,42 @@
+export type EmotionLabel = "feliz" | "triste" | null;
+
+export interface NormalizedBBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface EmotionScores {
+  feliz: number;
+  triste: number;
+}
+
+export interface EmotionResponse {
+  face_detected: boolean;
+  bbox: NormalizedBBox | null;
+  emotion: EmotionLabel;
+  confidence: number;
+  inference_ms?: number;
+  scores?: EmotionScores | null;
+  error?: string;
+}
+
+export type ConnectionStatus =
+  | "idle"
+  | "connecting"
+  | "connected"
+  | "disconnected"
+  | "error";
+
+export interface HistoryItem {
+  id: string;
+  emotion: Exclude<EmotionLabel, null>;
+  confidence: number;
+  timestamp: string;
+}
+
+export interface SessionDurations {
+  felizMs: number;
+  tristeMs: number;
+}
